@@ -15,7 +15,7 @@ ln -sfn "$(brew --prefix)/opt/ng/ng.app" ~/Applications/ng.app
 
 ## パッチの内容
 
-[`patches/macos.patch`](patches/macos.patch) の 1 本だけ。
+### [`patches/macos.patch`](patches/macos.patch)
 
 - macOS で動かすための変更。[gw31415/ng](https://github.com/gw31415/ng) (MIT) を元にしている: 文字の大きさを 72 dpi で決める、スクロールの向き、Dock のアイコン、起動時に渡されたファイル、`ng.app` の `Info.plist`
 - 起動用のプログラム: Finder から開いても端末と同じ環境になるよう、ログインシェル (Homebrew の fish があれば fish、無ければ zsh) を通して起動し、`LANG` を地域の設定から決める
@@ -23,9 +23,13 @@ ln -sfn "$(brew --prefix)/opt/ng/ng.app" ~/Applications/ng.app
 - Option キーを Alt として扱う
 - Cmd+V / Cmd+C でも貼り付け・コピーをする (Ctrl+Shift+V / Ctrl+Shift+C と同じ)
 
+### [`patches/box-drawing.patch`](patches/box-drawing.patch)
+
+罫線・ブロック要素 (U+2500〜U+259F) と Powerline の区切り (U+E0B0〜U+E0BF) を、フォントを使わずセルの端まで描く。フォントの字形だと、行の間に隙間が空いたり、横線がアイコンとみなされて縮んだりする。macOS に限らないので、本家に提案するつもりのもの。取り込まれたら外す。
+
 ## パッチが当たらなくなったら
 
-本家の変更とぶつかるとビルドが失敗する。入っている版はそのまま残る。[CI](.github/workflows/build.yml) が毎日ビルドするので、落ちたら本家の main にパッチを当て直し、`git diff --full-index` で `patches/macos.patch` を作り直す。
+本家の変更とぶつかるとビルドが失敗する。入っている版はそのまま残る。[CI](.github/workflows/build.yml) が毎日ビルドするので、落ちたら本家の main にパッチを当て直し、`git diff --full-index` で `patches/` の該当するパッチを作り直す。
 
 ## ライセンス
 
