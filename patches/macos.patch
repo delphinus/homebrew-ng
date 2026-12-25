@@ -1,0 +1,273 @@
+diff --git a/internal/gui/events.go b/internal/gui/events.go
+index 3e0ca4949cae94fa02d309267a5c6d0f684ae753..efc48a5c9ec2a7c616c80820bbfd957812f07e9a 100644
+--- a/internal/gui/events.go
++++ b/internal/gui/events.go
+@@ -19,6 +19,9 @@ import (
+ // handle processes one SDL event and reports whether the window needs to
+ // be presented again.
+ func (a *App) handle(e event) bool {
++	if a.holdDrop(e) {
++		return false
++	}
+ 	if a.nv == nil {
+ 		return false // not connected yet; the window is still hidden
+ 	}
+@@ -126,6 +129,7 @@ func (a *App) editing(e event) {
+ 		cursor = utf8.RuneCountInString(e.text)
+ 	}
+ 	a.preedit = paint.Preedit{Text: e.text, Cursor: cursor, SelLen: e.editLength}
++	a.suppressText = "" // macOS sends no key event for keys the input method takes
+ 	if a.trace != nil {
+ 		a.tracef(time.Now(), "preedit %q cursor=%d sel=%d", e.text, e.editStart, e.editLength)
+ 	}
+diff --git a/internal/gui/ime.go b/internal/gui/ime.go
+index 69c87714f701c003e63cc5410de8894d8c4d758d..0b53b48ab0abc13d49abe3760c024826d45e814b 100644
+--- a/internal/gui/ime.go
++++ b/internal/gui/ime.go
+@@ -26,7 +26,7 @@ func (a *App) imeInsertOnly() bool {
+ // updateTextInput turns SDL text input, and with it the input method, on
+ // in modes where text is typed and off elsewhere (see input.IMEWanted).
+ func (a *App) updateTextInput() {
+-	if want := input.IMEWanted(a.scr.ModeName, a.imeInsertOnly()); want != a.textInput {
++	if want := a.imeEnabled() && input.IMEWanted(a.scr.ModeName, a.imeInsertOnly()); want != a.textInput {
+ 		a.setTextInput(want)
+ 	}
+ }
+diff --git a/internal/gui/macos.go b/internal/gui/macos.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..266566b18561b272b1b65f53524d6e44b2e63bd0
+--- /dev/null
++++ b/internal/gui/macos.go
+@@ -0,0 +1,43 @@
++package gui
++
++/*
++#include "sdl.h"
++*/
++import "C"
++
++import "runtime"
++
++const macOS = runtime.GOOS == "darwin"
++
++// pendingDrops are the files the app was opened with: macOS sends them
++// before ng has attached to Neovim.
++var pendingDrops []event
++
++// holdDrop keeps a file dropped before attaching for replayDrops.
++func (a *App) holdDrop(e event) bool {
++	if e.typ != C.SDL_EVENT_DROP_FILE || a.attached {
++		return false
++	}
++	pendingDrops = append(pendingDrops, e)
++	return true
++}
++
++func (a *App) replayDrops() {
++	for _, e := range pendingDrops {
++		a.handle(e)
++	}
++	pendingDrops = nil
++}
++
++// imeEnabled is g:ng_ime, true unless set to 0 or false. When it is off,
++// SDL text input stays off in every mode: keys never reach the input
++// method and go to Neovim directly, as they do in Normal mode.
++func (a *App) imeEnabled() bool {
++	switch v := a.vars["ng_ime"].(type) {
++	case int64:
++		return v != 0
++	case bool:
++		return v
++	}
++	return true
++}
+diff --git a/internal/gui/sdl.c b/internal/gui/sdl.c
+index fcd06e8c4db6c29ac6ee4d34487ca28252bf1b54..b7b18d351e92b1bdce21e5f28293b5ad4785ff02 100644
+--- a/internal/gui/sdl.c
++++ b/internal/gui/sdl.c
+@@ -52,10 +52,13 @@ void ng_flatten(const SDL_Event *e, ng_event *o) {
+ 		// than the SDL of Debian 13.
+ 		o->wheel_x = e->wheel.x;
+ 		o->wheel_y = e->wheel.y;
++#ifndef __APPLE__
++		// On macOS the deltas already follow "Natural scrolling".
+ 		if (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED) {
+ 			o->wheel_x = -o->wheel_x;
+ 			o->wheel_y = -o->wheel_y;
+ 		}
++#endif
+ 		break;
+ 	}
+ }
+@@ -137,6 +140,10 @@ bool ng_init(void) {
+ 	// are no text events, they did nothing. The other two are SDL's
+ 	// defaults.
+ 	SDL_SetHint(SDL_HINT_KEYCODE_OPTIONS, "hide_numpad,french_numbers,latin_letters");
++#ifdef __APPLE__
++	// Option is Alt, as with kitty's macos_option_as_alt.
++	SDL_SetHint(SDL_HINT_MAC_OPTION_AS_ALT, "both");
++#endif
+ 	if (!SDL_Init(SDL_INIT_VIDEO))
+ 		return false;
+ 	ng_wake_type = SDL_RegisterEvents(1);
+@@ -213,6 +220,9 @@ char *ng_clipboard_text(void) {
+ // ng_set_icon sets the window icon from non-premultiplied RGBA pixels.
+ // SDL copies them.
+ bool ng_set_icon(SDL_Window *w, int width, int height, void *rgba) {
++#ifdef __APPLE__
++	return true; // it would replace the Dock icon of ng.app
++#endif
+ 	SDL_Surface *s = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, rgba, width * 4);
+ 	if (!s) {
+ 		return false;
+diff --git a/internal/gui/session.go b/internal/gui/session.go
+index 97909158278b5757da883de607cc80d8c9ac732f..63e6e756cb472d0854b88d745a7b063e6fe10296 100644
+--- a/internal/gui/session.go
++++ b/internal/gui/session.go
+@@ -85,6 +85,7 @@ func (a *App) attachDone(err error, at time.Time) {
+ 	}
+ 	a.attached = true
+ 	a.markAt(at, "attached")
++	a.replayDrops()
+ 	if a.shown && (a.gridCols != a.scr.Width || a.gridRows != a.scr.Height) {
+ 		a.nv.TryResize(a.gridCols, a.gridRows)
+ 	}
+diff --git a/internal/gui/window.go b/internal/gui/window.go
+index 212d24e85e11b9f1c58b268378da9ebdbcc8fd95..aaffc9016f2639b725c8d75a2754262a761d3b64 100644
+--- a/internal/gui/window.go
++++ b/internal/gui/window.go
+@@ -41,6 +41,9 @@ func (a *App) dpi() float64 {
+ 	if s <= 0 {
+ 		s = 1
+ 	}
++	if macOS {
++		return 72 * s // points, as in other macOS apps
++	}
+ 	return 96 * s
+ }
+ 
+diff --git a/internal/input/input.go b/internal/input/input.go
+index 0f41e7eb0972b33199823a10ad8ac6a346b2a38c..6017a03a9101522c9eb2e0a2355e01656179e45b 100644
+--- a/internal/input/input.go
++++ b/internal/input/input.go
+@@ -3,7 +3,10 @@
+ // first, which keeps this logic testable.
+ package input
+ 
+-import "strings"
++import (
++	"runtime"
++	"strings"
++)
+ 
+ // Key identifies a non-text key.
+ type Key int
+@@ -154,14 +157,20 @@ func MouseModifier(m Mod) string {
+ // IsPaste reports whether the key is Ctrl+Shift+V, which pastes the
+ // clipboard as in terminal emulators. ch is the unshifted character.
+ func IsPaste(ch rune, m Mod) bool {
+-	return (ch == 'v' || ch == 'V') && m&(ModCtrl|ModShift|ModAlt|ModSuper) == ModCtrl|ModShift
++	return (ch == 'v' || ch == 'V') && isClipboardChord(m)
+ }
+ 
+ // IsCopy reports whether the key is Ctrl+Shift+C, which copies the
+ // selection to the clipboard as in terminal emulators. ch is the unshifted
+ // character.
+ func IsCopy(ch rune, m Mod) bool {
+-	return (ch == 'c' || ch == 'C') && m&(ModCtrl|ModShift|ModAlt|ModSuper) == ModCtrl|ModShift
++	return (ch == 'c' || ch == 'C') && isClipboardChord(m)
++}
++
++// isClipboardChord reports whether m is Ctrl+Shift, or Cmd on macOS.
++func isClipboardChord(m Mod) bool {
++	m &= ModCtrl | ModShift | ModAlt | ModSuper
++	return m == ModCtrl|ModShift || runtime.GOOS == "darwin" && m == ModSuper
+ }
+ 
+ // IMEWanted reports whether the input method should be active in a Neovim
+diff --git a/macos/Info.plist b/macos/Info.plist
+new file mode 100644
+index 0000000000000000000000000000000000000000..0751115d4c6c7b97ced705a1db1e5e274198bc20
+--- /dev/null
++++ b/macos/Info.plist
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
++<plist version="1.0">
++<dict>
++	<key>CFBundleExecutable</key><string>ng-launcher</string>
++	<key>CFBundleIdentifier</key><string>dev.delphinus.ng</string>
++	<key>CFBundleName</key><string>ng</string>
++	<key>CFBundlePackageType</key><string>APPL</string>
++	<key>CFBundleIconFile</key><string>ng</string>
++	<key>NSHighResolutionCapable</key><true/>
++	<key>CFBundleDocumentTypes</key>
++	<array><dict>
++		<key>CFBundleTypeRole</key><string>Editor</string>
++		<key>LSHandlerRank</key><string>Alternate</string>
++		<key>LSItemContentTypes</key><array><string>public.text</string><string>public.data</string></array>
++	</dict></array>
++</dict>
++</plist>
+diff --git a/macos/ng-launcher.c b/macos/ng-launcher.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..037e054c8f28db376031dfe7181680f25c9e74bb
+--- /dev/null
++++ b/macos/ng-launcher.c
+@@ -0,0 +1,55 @@
++// Apps started from Finder get a minimal environment. Run ng (and so nvim)
++// from a login shell, in $HOME, as a terminal does: fish when Homebrew has
++// it, or else zsh.
++#include <CoreFoundation/CoreFoundation.h>
++#include <libgen.h>
++#include <limits.h>
++#include <mach-o/dyld.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++#include <xlocale.h>
++
++#define FISH "/opt/homebrew/bin/fish"
++
++// Terminals set LANG from the region chosen in System Settings.
++static void set_lang(void) {
++	char id[64], lang[80] = "en_US.UTF-8";
++	CFLocaleRef current = CFLocaleCopyCurrent();
++	if (CFStringGetCString(CFLocaleGetIdentifier(current), id, sizeof id, kCFStringEncodingUTF8)) {
++		char name[80];
++		id[strcspn(id, "@")] = '\0';
++		snprintf(name, sizeof name, "%s.UTF-8", id);
++		locale_t l = newlocale(LC_ALL_MASK, name, NULL);
++		if (l) {
++			freelocale(l);
++			strcpy(lang, name);
++		}
++	}
++	CFRelease(current);
++	setenv("LANG", lang, 0);
++}
++
++int main(int argc, char **argv) {
++	char exe[PATH_MAX], ng[PATH_MAX];
++	uint32_t size = sizeof exe;
++	if (_NSGetExecutablePath(exe, &size) != 0)
++		return 1;
++	snprintf(ng, sizeof ng, "%s/ng", dirname(exe));
++	set_lang();
++
++	char **a = calloc(argc + 5, sizeof *a);
++	if (!a)
++		return 1;
++	memcpy(a + 5, argv + 1, (argc - 1) * sizeof *a);
++	a[1] = "-l", a[2] = "-c", a[4] = ng;
++	if (access(FISH, X_OK) == 0) {
++		a[0] = "fish", a[3] = "cd; and exec $argv";
++		execv(FISH, a);
++	}
++	a[0] = "zsh", a[3] = "cd && exec \"$0\" \"$@\"";
++	execv("/bin/zsh", a);
++	perror("/bin/zsh");
++	return 127;
++}

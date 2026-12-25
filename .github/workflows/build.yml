@@ -1,0 +1,30 @@
+name: Build
+
+# Every day, check that the patch still applies to Shougo/ng main and builds.
+
+on:
+  schedule:
+    - cron: "37 20 * * *" # 05:37 JST
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: Homebrew/actions/setup-homebrew@9938643fc0d849caeb9950072e7d54294e160eb2 # 2026.12.14.1
+
+      - name: Build and test
+        run: |
+          brew trust delphinus/ng
+          brew style delphinus/ng
+          brew install --HEAD delphinus/ng/ng
+          brew test --HEAD delphinus/ng/ng
