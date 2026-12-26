@@ -23,10 +23,6 @@ ln -sfn "$(brew --prefix)/opt/ng/ng.app" ~/Applications/ng.app
 - Option キーを Alt として扱う
 - Cmd+V / Cmd+C でも貼り付け・コピーをする (Ctrl+Shift+V / Ctrl+Shift+C と同じ)
 
-### [`patches/box-drawing.patch`](patches/box-drawing.patch)
-
-罫線・ブロック要素 (U+2500〜U+259F) と Powerline の区切り (U+E0B0〜U+E0BF) を、フォントを使わずセルの端まで描く。フォントの字形だと、行の間に隙間が空いたり、横線がアイコンとみなされて縮んだりする。macOS に限らないので、本家に提案するつもりのもの。取り込まれたら外す。
-
 ## パッチが当たらなくなったら
 
 本家の変更とぶつかるとビルドが失敗する。入っている版はそのまま残る。[CI](.github/workflows/build.yml) が毎日ビルドするので、落ちたら本家の main にパッチを当て直し、`git diff --full-index` で `patches/` の該当するパッチを作り直す。

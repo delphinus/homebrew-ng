@@ -7,7 +7,6 @@ class Ng < Formula
   desc "Minimal Neovim GUI client, patched for macOS"
   homepage "https://github.com/Shougo/ng"
   license "MIT"
-  revision 1
   head "https://github.com/Shougo/ng.git", branch: "main"
 
   depends_on "go" => :build
@@ -19,11 +18,6 @@ class Ng < Formula
 
   patch do
     file "patches/macos.patch"
-  end
-
-  # Not specific to macOS; meant for upstream.
-  patch do
-    file "patches/box-drawing.patch"
   end
 
   def install
