@@ -22,16 +22,11 @@ ln -sfn "$(brew --prefix)/opt/ng/ng.app" ~/Applications/ng.app
 - `g:ng_ime`: `0` にすると、どのモードでもキーを IME に渡さず、直接 Neovim に送る。Neovim の中で動く SKK などを使う人向け
 - Option キーを Alt として扱う
 - Cmd+V / Cmd+C でも貼り付け・コピーをする (Ctrl+Shift+V / Ctrl+Shift+C と同じ)
-
 - Cmd+Q・Cmd+W・Cmd+M・Cmd+H など、メニューバーのショートカットを Neovim に送らない。送ると Cmd+Q が `q` として働き、終了せずにバッファを書き換えることがあった
-
-### [`patches/alt-shift.patch`](patches/alt-shift.patch)
-
-- Option (Alt) や Cmd と一緒に押した Shift+英字を、大文字として送る。`<M-A>` のようなマッピングが動く。macOS に限らない不具合なので、本家に取り込まれたら外す
 
 ## パッチが当たらなくなったら
 
-本家の変更とぶつかるとビルドが失敗する。入っている版はそのまま残る。[CI](.github/workflows/build.yml) が毎日ビルドするので、落ちたら本家の main にパッチを当て直し、`git diff --full-index` で `patches/` の該当するパッチを作り直す。
+本家の変更とぶつかるとビルドが失敗する。インストール済みの ng はそのまま残る。[CI](.github/workflows/build.yml) が毎日ビルドするので、落ちたら本家の main にパッチを当て直し、`git diff --full-index` で `patches/macos.patch` を作り直す。
 
 ## ライセンス
 

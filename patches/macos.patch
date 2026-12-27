@@ -1,5 +1,5 @@
 diff --git a/internal/gui/events.go b/internal/gui/events.go
-index 3e0ca4949cae94fa02d309267a5c6d0f684ae753..a2abec3aa8706483068806e85c30231d57150e5c 100644
+index 93135de1b261d602a7493a8524fe82f53ada299f..3cb52ee00ae24eb06b6c1d223671631e340da97d 100644
 --- a/internal/gui/events.go
 +++ b/internal/gui/events.go
 @@ -19,6 +19,9 @@ import (
@@ -181,22 +181,10 @@ index 212d24e85e11b9f1c58b268378da9ebdbcc8fd95..aaffc9016f2639b725c8d75a2754262a
  }
  
 diff --git a/internal/input/input.go b/internal/input/input.go
-index 0f41e7eb0972b33199823a10ad8ac6a346b2a38c..6017a03a9101522c9eb2e0a2355e01656179e45b 100644
+index e7230ceba16b8041b76a77d4b78e1e10a64c9a7c..782ec68f82251642eb398f4bb3f8114cd6b71d6f 100644
 --- a/internal/input/input.go
 +++ b/internal/input/input.go
-@@ -3,7 +3,10 @@
- // first, which keeps this logic testable.
- package input
- 
--import "strings"
-+import (
-+	"runtime"
-+	"strings"
-+)
- 
- // Key identifies a non-text key.
- type Key int
-@@ -154,14 +157,20 @@ func MouseModifier(m Mod) string {
+@@ -170,14 +170,14 @@ func MouseModifier(m Mod) string {
  // IsPaste reports whether the key is Ctrl+Shift+V, which pastes the
  // clipboard as in terminal emulators. ch is the unshifted character.
  func IsPaste(ch rune, m Mod) bool {
@@ -210,15 +198,24 @@ index 0f41e7eb0972b33199823a10ad8ac6a346b2a38c..6017a03a9101522c9eb2e0a2355e0165
  func IsCopy(ch rune, m Mod) bool {
 -	return (ch == 'c' || ch == 'C') && m&(ModCtrl|ModShift|ModAlt|ModSuper) == ModCtrl|ModShift
 +	return (ch == 'c' || ch == 'C') && isClipboardChord(m)
-+}
+ }
+ 
+ // IMEWanted reports whether the input method should be active in a Neovim
+diff --git a/internal/input/macos.go b/internal/input/macos.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..6591f4949c777882ff3795db0181f2d98dfb662e
+--- /dev/null
++++ b/internal/input/macos.go
+@@ -0,0 +1,9 @@
++package input
++
++import "runtime"
 +
 +// isClipboardChord reports whether m is Ctrl+Shift, or Cmd on macOS.
 +func isClipboardChord(m Mod) bool {
 +	m &= ModCtrl | ModShift | ModAlt | ModSuper
 +	return m == ModCtrl|ModShift || runtime.GOOS == "darwin" && m == ModSuper
- }
- 
- // IMEWanted reports whether the input method should be active in a Neovim
++}
 diff --git a/macos/Info.plist b/macos/Info.plist
 new file mode 100644
 index 0000000000000000000000000000000000000000..0751115d4c6c7b97ced705a1db1e5e274198bc20
