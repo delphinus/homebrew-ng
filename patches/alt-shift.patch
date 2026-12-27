@@ -1,0 +1,31 @@
+diff --git a/internal/input/input.go b/internal/input/input.go
+index 0f41e7eb0972b33199823a10ad8ac6a346b2a38c..4a131a0e44080be69f0f935a6acc8ee8d04b2c2c 100644
+--- a/internal/input/input.go
++++ b/internal/input/input.go
+@@ -114,7 +114,11 @@ func ChordKey(ch rune, m Mod) string {
+ 	}
+ 	// Shift is folded into the character for letters: Ctrl-Shift-a is
+ 	// "<C-S-a>" only when the user really wants the distinction; Vim
+-	// treats <C-A> and <C-a> the same, so keep the base letter.
++	// treats <C-A> and <C-a> the same, so keep the base letter. Without
++	// Ctrl it does not: <M-A> and <M-a> are different keys.
++	if m&(ModCtrl|ModShift) == ModShift && ch >= 'a' && ch <= 'z' {
++		ch += 'A' - 'a'
++	}
+ 	name := string(ch)
+ 	switch ch {
+ 	case '<':
+diff --git a/internal/input/input_test.go b/internal/input/input_test.go
+index 8edf6d21d6a82bcb50ef7514643595102a8d20e2..830cfe29f170c7806ce14290c3c4b7993693dd41 100644
+--- a/internal/input/input_test.go
++++ b/internal/input/input_test.go
+@@ -37,6 +37,9 @@ func TestChordKey(t *testing.T) {
+ 		{'a', ModCtrl, "<C-a>"},
+ 		{'a', ModCtrl | ModShift, "<C-a>"},
+ 		{'x', ModAlt, "<M-x>"},
++		{'x', ModAlt | ModShift, "<M-X>"},
++		{'x', ModSuper | ModShift, "<D-X>"},
++		{'x', ModCtrl | ModAlt | ModShift, "<C-M-x>"},
+ 		{'<', ModCtrl, "<C-lt>"},
+ 		{'\\', ModCtrl, "<C-Bslash>"},
+ 		{'|', ModAlt, "<M-Bar>"},

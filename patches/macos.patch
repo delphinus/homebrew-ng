@@ -1,5 +1,5 @@
 diff --git a/internal/gui/events.go b/internal/gui/events.go
-index 3e0ca4949cae94fa02d309267a5c6d0f684ae753..efc48a5c9ec2a7c616c80820bbfd957812f07e9a 100644
+index 3e0ca4949cae94fa02d309267a5c6d0f684ae753..a2abec3aa8706483068806e85c30231d57150e5c 100644
 --- a/internal/gui/events.go
 +++ b/internal/gui/events.go
 @@ -19,6 +19,9 @@ import (
@@ -20,6 +20,16 @@ index 3e0ca4949cae94fa02d309267a5c6d0f684ae753..efc48a5c9ec2a7c616c80820bbfd9578
  	if a.trace != nil {
  		a.tracef(time.Now(), "preedit %q cursor=%d sel=%d", e.text, e.editStart, e.editLength)
  	}
+@@ -217,6 +221,9 @@ func (a *App) keyDown(e event) {
+ 	}
+ 	a.suppressText = ""
+ 	m := mods(e.mod)
++	if menuShortcut(rune(e.key), m) {
++		return
++	}
+ 	if k := specialKey(e.key); k != input.KeyNone {
+ 		if s := input.SpecialKey(k, m); s != "" {
+ 			a.nv.Input(s)
 diff --git a/internal/gui/ime.go b/internal/gui/ime.go
 index 69c87714f701c003e63cc5410de8894d8c4d758d..0b53b48ab0abc13d49abe3760c024826d45e814b 100644
 --- a/internal/gui/ime.go
@@ -35,10 +45,10 @@ index 69c87714f701c003e63cc5410de8894d8c4d758d..0b53b48ab0abc13d49abe3760c024826
  }
 diff --git a/internal/gui/macos.go b/internal/gui/macos.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..266566b18561b272b1b65f53524d6e44b2e63bd0
+index 0000000000000000000000000000000000000000..ce1e68732114683da71102508cc2cdcb28a3bfee
 --- /dev/null
 +++ b/internal/gui/macos.go
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,66 @@
 +package gui
 +
 +/*
@@ -46,7 +56,11 @@ index 0000000000000000000000000000000000000000..266566b18561b272b1b65f53524d6e44
 +*/
 +import "C"
 +
-+import "runtime"
++import (
++	"runtime"
++
++	"github.com/Shougo/ng/internal/input"
++)
 +
 +const macOS = runtime.GOOS == "darwin"
 +
@@ -81,6 +95,25 @@ index 0000000000000000000000000000000000000000..266566b18561b272b1b65f53524d6e44
 +		return v
 +	}
 +	return true
++}
++
++// menuShortcut reports whether the key is a shortcut of the menu bar that
++// SDL makes. macOS runs the menu item, but SDL sends the key as well, and
++// Neovim takes <D-q> without a mapping for q: it then waited for a
++// register, and typed the "confirm qall" of the quit event as text.
++func menuShortcut(ch rune, m input.Mod) bool {
++	if !macOS {
++		return false
++	}
++	switch m {
++	case input.ModSuper:
++		return ch == 'q' || ch == 'w' || ch == 'm' || ch == 'h'
++	case input.ModSuper | input.ModAlt:
++		return ch == 'h'
++	case input.ModSuper | input.ModCtrl:
++		return ch == 'f'
++	}
++	return false
 +}
 diff --git a/internal/gui/sdl.c b/internal/gui/sdl.c
 index fcd06e8c4db6c29ac6ee4d34487ca28252bf1b54..b7b18d351e92b1bdce21e5f28293b5ad4785ff02 100644
